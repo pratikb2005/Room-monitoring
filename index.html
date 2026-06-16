@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Room Monitor — West Bay, Doha</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=DM+Mono:wght@400;500&display=swap');
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #F7F8FA;
+    --card: #FFFFFF;
+    --border: #E8EAED;
+    --text-primary: #1A1D23;
+    --text-muted: #9CA3AF;
+    --text-secondary: #6B7280;
+    --temp: #E85D26;
+    --temp-bg: rgba(232,93,38,0.08);
+    --hum: #1A6EBF;
+    --hum-bg: rgba(26,110,191,0.08);
+    --abs: #0E7A6E;
+    --abs-bg: rgba(14,122,110,0.08);
+    --shadow: 0 1px 3px rgba(0,0,0,0.06), 0 4px 16px rgba(0,0,0,0.04);
+  }
+  body { font-family: 'Inter', sans-serif; background: var(--bg); color: var(--text-primary); min-height: 100vh; }
+
+  header {
+    background: var(--card);
+    border-bottom: 1px solid var(--border);
+    padding: 18px 28px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    position: sticky; top: 0; z-index: 100;
+  }
+  header h1 { font-size: 16px; font-weight: 600; }
+  header p { font-size: 11px; color: var(--text-muted); margin-top: 2px; font-family: 'DM Mono', monospace; }
+  .live { display: flex; align-items: center; gap: 6px; background: #ECFDF5; color: #065F46; padding: 5px 11px; border-radius: 20px; font-size: 12px; font-weight: 500; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: #10B981; animation: blink 2s infinite; }
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.4} }
+
+  main { max-width: 1080px; margin: 0 auto; padding: 28px 20px 60px; }
+
+  /* GAUGE CARDS */
+  .gauges { display: grid; grid-template-columns: repeat(3,1fr); gap: 14px; margin-bottom: 20px; }
+  @media(max-width:640px){ .gauges { grid-template-columns: 1fr; } }
+
+  .gcard {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 22px;
+    box-shadow: var(--shadow);
+    position: relative;
+    overflow: hidden;
+  }
+  .gcard::after { content:''; position:absolute; top:0;left:0;right:0; height:3px; }
+  .gcard.t::after { background: var(--temp); }
+  .gcard.h::after { background: var(--hum); }
+  .gcard.a::after { background: var(--abs); }
+
+  .glabel { font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 1px; color: var(--text-muted); margin-bottom: 14px; }
+  .ginner { display: flex; align-items: center; gap: 18px; }
+
+  .ring-wrap { position: relative; width: 96px; height: 96px; flex-shrink: 0; }
+  .ring { width: 96px; height: 96px; transform: rotate(-90deg); }
+  .ring-track { fill:none; stroke: var(--border); stroke-width: 7; stroke-linecap: round; }
+  .ring-fill { fill:none; stroke-width: 7; stroke-linecap: round; stroke-dasharray: 219.9; stroke-dashoffset: 219.9; transition: stroke-dashoffset 1.4s cubic-bezier(0.4,0,0.2,1); }
+  .ring-center { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; }
+  .ring-val { font-size: 22px; font-weight: 700; font-family: 'DM Mono', monospace; line-height:1; letter-spacing:-1px; }
+  .ring-unit { font-size: 10px; color: var(--text-muted); margin-top: 2px; }
+
+  .gstats { flex: 1; display: grid; grid-template-columns: repeat(3,1fr); gap: 6px; }
+  .sbox { background: var(--bg); border-radius: 8px; padding: 10px 6px; text-align: center; }
+  .slabel { font-size: 9px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.8px; color: var(--text-muted); margin-bottom: 3px; }
+  .sval { font-size: 13px; font-weight: 600; font-family: 'DM Mono', monospace; }
+
+  /* CHARTS */
+  .chart-card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 24px; box-shadow: var(--shadow); margin-bottom: 14px; }
+  .chart-top { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 20px; }
+  .chart-title { font-size: 13px; font-weight: 600; }
+  .chart-sub { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+  .pills { display: flex; gap: 4px; }
+  .pill { padding: 4px 11px; border-radius: 20px; font-size: 11px; font-weight: 500; border: 1px solid var(--border); background: var(--bg); color: var(--text-secondary); cursor: pointer; }
+  .pill.pt { background:#FEF0E9; border-color:var(--temp); color:var(--temp); }
+  .pill.ph { background:#EBF3FC; border-color:var(--hum); color:var(--hum); }
+  .pill.pa { background:#E6F4F2; border-color:var(--abs); color:var(--abs); }
+  .cbox { height: 190px; }
+
+  /* ABS INFO */
+  .abs-info { font-size: 11px; color: var(--text-muted); line-height: 1.6; margin-top: 12px; }
+
+  /* FOOTER */
+  .footer { text-align:center; font-size:11px; color:var(--text-muted); font-family:'DM Mono',monospace; margin-top:20px; }
+
+  /* ERROR */
+  .err { background:#FEF2F2; border:1px solid #FECACA; border-radius:10px; padding:14px; color:#B91C1C; font-size:13px; text-align:center; margin-bottom:16px; display:none; }
+
+  /* SKELETON shimmer */
+  .shimmer { background: linear-gradient(90deg, #f0f0f0 25%, #e0e0e0 50%, #f0f0f0 75%); background-size: 200% 100%; animation: shimmer 1.5s infinite; border-radius: 6px; }
+  @keyframes shimmer { 0%{background-position:200% 0} 100%{background-position:-200% 0} }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>Room Monitor</h1>
+    <p>Al Wafa Residence · West Bay, Doha</p>
+  </div>
+  <div class="live"><div class="dot"></div>Live</div>
+</header>
+
+<main>
+  <div class="err" id="err"></div>
+
+  <!-- GAUGES -->
+  <div class="gauges">
+    <!-- Temperature -->
+    <div class="gcard t">
+      <div class="glabel">Temperature</div>
+      <div class="ginner">
+        <div class="ring-wrap">
+          <svg class="ring" viewBox="0 0 96 96">
+            <circle class="ring-track" cx="48" cy="48" r="35"/>
+            <circle class="ring-fill" id="tRing" cx="48" cy="48" r="35" stroke="var(--temp)"/>
+          </svg>
+          <div class="ring-center">
+            <span class="ring-val" style="color:var(--temp)" id="tVal">--</span>
+            <span class="ring-unit">°C</span>
+          </div>
+        </div>
+        <div class="gstats">
+          <div class="sbox"><div class="slabel">Min</div><div class="sval" style="color:var(--temp)" id="tMin">--</div></div>
+          <div class="sbox"><div class="slabel">Max</div><div class="sval" style="color:var(--temp)" id="tMax">--</div></div>
+          <div class="sbox"><div class="slabel">Avg</div><div class="sval" style="color:var(--temp)" id="tAvg">--</div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Relative Humidity -->
+    <div class="gcard h">
+      <div class="glabel">Relative Humidity</div>
+      <div class="ginner">
+        <div class="ring-wrap">
+          <svg class="ring" viewBox="0 0 96 96">
+            <circle class="ring-track" cx="48" cy="48" r="35"/>
+            <circle class="ring-fill" id="hRing" cx="48" cy="48" r="35" stroke="var(--hum)"/>
+          </svg>
+          <div class="ring-center">
+            <span class="ring-val" style="color:var(--hum)" id="hVal">--</span>
+            <span class="ring-unit">%</span>
+          </div>
+        </div>
+        <div class="gstats">
+          <div class="sbox"><div class="slabel">Min</div><div class="sval" style="color:var(--hum)" id="hMin">--</div></div>
+          <div class="sbox"><div class="slabel">Max</div><div class="sval" style="color:var(--hum)" id="hMax">--</div></div>
+          <div class="sbox"><div class="slabel">Avg</div><div class="sval" style="color:var(--hum)" id="hAvg">--</div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Absolute Humidity -->
+    <div class="gcard a">
+      <div class="glabel">Absolute Humidity</div>
+      <div class="ginner">
+        <div class="ring-wrap">
+          <svg class="ring" viewBox="0 0 96 96">
+            <circle class="ring-track" cx="48" cy="48" r="35"/>
+            <circle class="ring-fill" id="aRing" cx="48" cy="48" r="35" stroke="var(--abs)"/>
+          </svg>
+          <div class="ring-center">
+            <span class="ring-val" style="color:var(--abs)" id="aVal">--</span>
+            <span class="ring-unit">g/m³</span>
+          </div>
+        </div>
+        <div class="gstats">
+          <div class="sbox"><div class="slabel">Min</div><div class="sval" style="color:var(--abs)" id="aMin">--</div></div>
+          <div class="sbox"><div class="slabel">Max</div><div class="sval" style="color:var(--abs)" id="aMax">--</div></div>
+          <div class="sbox"><div class="slabel">Avg</div><div class="sval" style="color:var(--abs)" id="aAvg">--</div></div>
+        </div>
+      </div>
+      <p class="abs-info">Calculated from temp &amp; humidity using the Magnus formula. Shows actual water vapour mass in air.</p>
+    </div>
+  </div>
+
+  <!-- TEMPERATURE CHART -->
+  <div class="chart-card">
+    <div class="chart-top">
+      <div><div class="chart-title">Temperature History</div><div class="chart-sub">°C over time</div></div>
+      <div class="pills" id="tPills">
+        <button class="pill pt" onclick="setRange('t',24)">24h</button>
+        <button class="pill" onclick="setRange('t',72)">3d</button>
+        <button class="pill" onclick="setRange('t',168)">7d</button>
+      </div>
+    </div>
+    <div class="cbox"><canvas id="tChart"></canvas></div>
+  </div>
+
+  <!-- HUMIDITY CHART -->
+  <div class="chart-card">
+    <div class="chart-top">
+      <div><div class="chart-title">Relative Humidity History</div><div class="chart-sub">% over time</div></div>
+      <div class="pills" id="hPills">
+        <button class="pill ph" onclick="setRange('h',24)">24h</button>
+        <button class="pill" onclick="setRange('h',72)">3d</button>
+        <button class="pill" onclick="setRange('h',168)">7d</button>
+      </div>
+    </div>
+    <div class="cbox"><canvas id="hChart"></canvas></div>
+  </div>
+
+  <!-- ABSOLUTE HUMIDITY CHART -->
+  <div class="chart-card">
+    <div class="chart-top">
+      <div><div class="chart-title">Absolute Humidity History</div><div class="chart-sub">g/m³ — actual water vapour mass over time</div></div>
+      <div class="pills" id="aPills">
+        <button class="pill pa" onclick="setRange('a',24)">24h</button>
+        <button class="pill" onclick="setRange('a',72)">3d</button>
+        <button class="pill" onclick="setRange('a',168)">7d</button>
+      </div>
+    </div>
+    <div class="cbox"><canvas id="aChart"></canvas></div>
+  </div>
+
+  <div class="footer" id="footer">Loading…</div>
+</main>
+
+<script>
+const USER = '2005pratik';
+const BASE = `https://io.adafruit.com/api/v2/${USER}/feeds`;
+
+let tChart, hChart, aChart;
+let tData = [], hData = [], aData = [];
+let tRange = 24, hRange = 24, aRange = 24;
+
+// Magnus formula absolute humidity
+function absHum(t, rh) {
+  const e = 6.112 * Math.exp((17.67 * t) / (t + 243.5));
+  return (e * rh * 2.1674) / (273.15 + t);
+}
+
+async function fetchFeed(key) {
+  const url = `${BASE}/${key}/data?limit=1000`;
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`Cannot load ${key} feed (${r.status}). Check feed is set to Public.`);
+  const json = await r.json();
+  return json.reverse(); // oldest first
+}
+
+function byHours(data, h) {
+  const cutoff = Date.now() - h * 3600000;
+  return data.filter(d => new Date(d.created_at).getTime() > cutoff);
+}
+
+function label(str, h) {
+  const d = new Date(str);
+  if (h <= 24) return d.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+  return d.toLocaleDateString([], {month:'short', day:'numeric'}) + ' ' + d.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+}
+
+function stats(vals) {
+  if (!vals.length) return {mn:'--', mx:'--', av:'--'};
+  const mn = Math.min(...vals), mx = Math.max(...vals);
+  const av = vals.reduce((a,b)=>a+b,0)/vals.length;
+  return {mn: mn.toFixed(1), mx: mx.toFixed(1), av: av.toFixed(1)};
+}
+
+function setGauge(id, v, min, max) {
+  const c = 219.9;
+  const pct = Math.min(Math.max((v-min)/(max-min),0),1);
+  document.getElementById(id).style.strokeDashoffset = c - pct*c;
+}
+
+function makeChart(id, color, bgColor, unit) {
+  return new Chart(document.getElementById(id).getContext('2d'), {
+    type: 'line',
+    data: { labels: [], datasets: [{ data: [], borderColor: color, backgroundColor: bgColor, borderWidth: 2, pointRadius: 0, pointHoverRadius: 4, fill: true, tension: 0.4 }] },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      animation: { duration: 400 },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: '#1A1D23', titleColor: '#9CA3AF', bodyColor: '#fff',
+          padding: 10, cornerRadius: 8,
+          callbacks: { label: c => `${c.parsed.y.toFixed(2)} ${unit}` }
+        }
+      },
+      scales: {
+        x: { ticks: { color:'#9CA3AF', font:{family:'DM Mono',size:10}, maxTicksLimit:7, maxRotation:0 }, grid:{color:'#F3F4F6'} },
+        y: { ticks: { color:'#9CA3AF', font:{family:'DM Mono',size:10}, callback: v => v.toFixed(1)+' '+unit }, grid:{color:'#F3F4F6'} }
+      }
+    }
+  });
+}
+
+function refreshChart(chart, data, h, decimals) {
+  const slice = byHours(data, h);
+  chart.data.labels = slice.map(d => label(d.created_at, h));
+  chart.data.datasets[0].data = slice.map(d => parseFloat(d.value));
+  chart.update();
+  const vals = slice.map(d => parseFloat(d.value)).filter(v=>!isNaN(v));
+  return vals;
+}
+
+function setPills(id, active, cls) {
+  document.querySelectorAll(`#${id} .pill`).forEach((p,i) => {
+    p.className = 'pill' + ([24,72,168][i]===active ? ` ${cls}` : '');
+  });
+}
+
+function setRange(type, h) {
+  if (type==='t') { tRange=h; setPills('tPills',h,'pt'); renderT(); }
+  else if (type==='h') { hRange=h; setPills('hPills',h,'ph'); renderH(); }
+  else { aRange=h; setPills('aPills',h,'pa'); renderA(); }
+}
+
+function renderT() {
+  const vals = refreshChart(tChart, tData, tRange, 1);
+  const s = stats(vals);
+  document.getElementById('tMin').textContent = s.mn;
+  document.getElementById('tMax').textContent = s.mx;
+  document.getElementById('tAvg').textContent = s.av;
+}
+
+function renderH() {
+  const vals = refreshChart(hChart, hData, hRange, 1);
+  const s = stats(vals);
+  document.getElementById('hMin').textContent = s.mn;
+  document.getElementById('hMax').textContent = s.mx;
+  document.getElementById('hAvg').textContent = s.av;
+}
+
+function renderA() {
+  const vals = refreshChart(aChart, aData, aRange, 2);
+  const s = stats(vals);
+  document.getElementById('aMin').textContent = s.mn;
+  document.getElementById('aMax').textContent = s.mx;
+  document.getElementById('aAvg').textContent = s.av;
+}
+
+async function load() {
+  try {
+    const [tRaw, hRaw] = await Promise.all([
+      fetchFeed('temperature'),
+      fetchFeed('humidity')
+    ]);
+
+    tData = tRaw;
+    hData = hRaw;
+
+    // Build absolute humidity data by pairing timestamps
+    aData = tRaw.map(td => {
+      const tMs = new Date(td.created_at).getTime();
+      const closest = hRaw.reduce((p,c) =>
+        Math.abs(new Date(c.created_at).getTime()-tMs) < Math.abs(new Date(p.created_at).getTime()-tMs) ? c : p
+      );
+      return { created_at: td.created_at, value: absHum(parseFloat(td.value), parseFloat(closest.value)).toFixed(3) };
+    });
+
+    // Latest values
+    const lt = parseFloat(tRaw[tRaw.length-1].value);
+    const lh = parseFloat(hRaw[hRaw.length-1].value);
+    const la = absHum(lt, lh);
+
+    document.getElementById('tVal').textContent = lt.toFixed(1);
+    document.getElementById('hVal').textContent = lh.toFixed(1);
+    document.getElementById('aVal').textContent = la.toFixed(2);
+
+    setGauge('tRing', lt, 0, 50);
+    setGauge('hRing', lh, 0, 100);
+    setGauge('aRing', la, 0, 30);
+
+    // Init charts
+    tChart = makeChart('tChart', '#E85D26', 'rgba(232,93,38,0.08)', '°C');
+    hChart = makeChart('hChart', '#1A6EBF', 'rgba(26,110,191,0.08)', '%');
+    aChart = makeChart('aChart', '#0E7A6E', 'rgba(14,122,110,0.08)', 'g/m³');
+
+    renderT(); renderH(); renderA();
+
+    const last = new Date(tRaw[tRaw.length-1].created_at);
+    document.getElementById('footer').textContent =
+      `Last reading: ${last.toLocaleString()} · Auto-refreshes every 5 min`;
+
+  } catch(e) {
+    const el = document.getElementById('err');
+    el.style.display = 'block';
+    el.textContent = '⚠️ ' + e.message;
+    document.getElementById('footer').textContent = 'Failed to load data.';
+    console.error(e);
+  }
+}
+
+load();
+setInterval(load, 300000);
+</script>
+</body>
+</html>
